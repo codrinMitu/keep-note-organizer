@@ -1,5 +1,5 @@
-const CACHE_NAME = "cultural-recipes-pwa-v8";
-const APP_SHELL = ["./", "./index.html", "./manifest.json", "./icon.svg"];
+const CACHE_NAME = "cultural-recipes-pwa-v9";
+const APP_SHELL = ["./", "./index.html", "./manifest.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

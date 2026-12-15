@@ -6,8 +6,7 @@
   <meta name="theme-color" content="#111113" />
   <title>Cultural &amp; Recipes</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%2318181d%27/%3E%3Ctext x=%2732%27 y=%2742%27 font-size=%2730%27 text-anchor=%27middle%27 fill=%27%23fa243c%27%3E%E2%99%AB%3C/text%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #0f0f12;
@@ -476,6 +475,7 @@
         <select id="typeFilter">
           <option value="ALL">All Sections</option>
         </select>
+        <button id="resetFiltersBtn" type="button" style="display:none;" title="Clear search and section filter">Reset Filters</button>
       </div>
     </div>
   </header>
@@ -918,15 +918,26 @@
         });
     }
 
-    async function fetchSheetTab(tabName) {
-      const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tabName)}&_=${Date.now()}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      if (text.trim().startsWith("<!DOCTYPE html") || text.includes("ServiceLogin")) {
-        throw new Error("SHEET_PRIVATE");
+    const SNAPSHOT_KEY = "cultural_recipes_sheet_snapshot_v9";
+
+    function loadSavedSnapshot() {
+      try {
+        const raw = localStorage.getItem(SNAPSHOT_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? parsed : null;
+      } catch (e) {
+        return null;
       }
-      const rawRows = parseCSV(text);
+    }
+
+    function saveSheetSnapshot(dataObj) {
+      try {
+        localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(dataObj));
+      } catch (e) {}
+    }
+
+    function mapParsedRows(tabName, rawRows) {
       const typeField = tabName === "Music" ? "Type" : "Category";
       return rawRows.map((r, idx) => {
         const title = r["Title"] || "";
@@ -938,6 +949,33 @@
           _cat: normalizeCategory(tabName, r[typeField])
         };
       });
+    }
+
+    async function fetchSheetTab(tabName) {
+      // Explicit &headers=1 prevents Google gviz/tq from merging rows 1..N into a single
+      // multi-line header when a newly added bottom row populates previously empty columns.
+      const gvizUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(tabName)}&_=${Date.now()}`;
+      const res = await fetch(gvizUrl);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      if (text.trim().startsWith("<!DOCTYPE html") || text.includes("ServiceLogin")) {
+        throw new Error("SHEET_PRIVATE");
+      }
+      let rawRows = parseCSV(text);
+
+      // Guard: if gviz still returned malformed headers without "Title", fallback to CSV export for Music (gid=0)
+      const hasValidTitleHeader = rawRows.length > 0 && Object.prototype.hasOwnProperty.call(rawRows[0], "Title");
+      if (!hasValidTitleHeader && tabName === "Music") {
+        const exportRes = await fetch(`https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=0&_=${Date.now()}`);
+        if (exportRes.ok) {
+          const exportText = await exportRes.text();
+          if (!exportText.trim().startsWith("<!DOCTYPE html")) {
+            rawRows = parseCSV(exportText);
+          }
+        }
+      }
+
+      return mapParsedRows(tabName, rawRows);
     }
 
     // -------------------------------------------------------------------------
@@ -1541,8 +1579,21 @@
       statsEl.textContent = `Showing ${filtered.length} of ${activeItems.length} active items in ${activeTab}${archiveNote}${embedNote}`;
       listEl.innerHTML = "";
 
+      const resetBtn = document.getElementById("resetFiltersBtn");
+      if (resetBtn) {
+        resetBtn.style.display = (q || typeVal !== "ALL") ? "inline-flex" : "none";
+      }
+
       if (filtered.length === 0) {
-        listEl.innerHTML = `<div class="empty-state">No active items match your current filter in ${escapeHtml(activeTab)}.</div>`;
+        listEl.innerHTML = `<div class="empty-state">No active items match your current filter in ${escapeHtml(activeTab)}.<br><br><button type="button" class="btn-sm" id="inlineResetBtn">Reset Filters</button></div>`;
+        const inlineReset = document.getElementById("inlineResetBtn");
+        if (inlineReset) {
+          inlineReset.onclick = () => {
+            document.getElementById("searchInput").value = "";
+            document.getElementById("typeFilter").value = "ALL";
+            renderList();
+          };
+        }
         return;
       }
 
@@ -1700,12 +1751,14 @@
         if (activeTab === "Archive" || activeTab === "Download Later") {
           const results = await Promise.all(CONTENT_TABS.map(t => fetchSheetTab(t)));
           CONTENT_TABS.forEach((t, i) => { tabData[t] = results[i]; });
+          saveSheetSnapshot(tabData);
           updateArchiveTabBadge();
           updateDownloadLaterTabBadge();
           updateTypeFilterOptions();
           renderList();
         } else {
           tabData[activeTab] = await fetchSheetTab(activeTab);
+          saveSheetSnapshot(tabData);
           updateArchiveTabBadge();
           updateDownloadLaterTabBadge();
           updateTypeFilterOptions();
@@ -1714,6 +1767,7 @@
           const otherTabs = CONTENT_TABS.filter(t => t !== activeTab);
           Promise.all(otherTabs.map(t => fetchSheetTab(t).then(rows => { tabData[t] = rows; })))
             .then(() => {
+              saveSheetSnapshot(tabData);
               updateArchiveTabBadge();
               updateDownloadLaterTabBadge();
             })
@@ -1721,13 +1775,26 @@
         }
       } catch (err) {
         banner.style.display = "block";
-        if (err.message === "SHEET_PRIVATE") {
+        const isFileProtocol = window.location.protocol === "file:";
+        if (isFileProtocol) {
+          banner.innerHTML = `<strong>Opened as a local file (<code>file://</code>):</strong> Browsers block Google Sheets sync from local files. Open your hosted <strong>GitHub Pages URL</strong> (or run a local HTTP server) and click <strong>↻ Sync</strong>.`;
+        } else if (err.message === "SHEET_PRIVATE") {
           banner.innerHTML = `<strong>Google Sheet access needed:</strong> Open your <a href="${SHEET_URL}" target="_blank" rel="noopener" style="color:#ff6b7c;">Cultural &amp; Recipes Google Sheet</a>, click <strong>Share</strong>, and set General Access to <strong>"Anyone with the link" (Viewer)</strong>, then click <strong>↻ Sync</strong>.`;
         } else {
-          banner.innerHTML = `<strong>Could not load "${escapeHtml(activeTab)}":</strong> ${escapeHtml(err.message)}. Make sure the sheet is shared as "Anyone with the link can view" and the tabs exist.`;
+          banner.innerHTML = `<strong>Could not sync "${escapeHtml(activeTab)}":</strong> ${escapeHtml(err.message)}. Showing last cached items if available.`;
         }
-        document.getElementById("stats").textContent = "";
-        document.getElementById("list").innerHTML = "";
+
+        const snap = loadSavedSnapshot();
+        if (snap && CONTENT_TABS.some(t => Array.isArray(snap[t]) && snap[t].length > 0)) {
+          CONTENT_TABS.forEach(t => { if (Array.isArray(snap[t])) tabData[t] = snap[t]; });
+          updateArchiveTabBadge();
+          updateDownloadLaterTabBadge();
+          updateTypeFilterOptions();
+          renderList();
+        } else {
+          document.getElementById("stats").textContent = "";
+          document.getElementById("list").innerHTML = "";
+        }
       }
     }
 
@@ -1786,6 +1853,14 @@
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
+
+    document.getElementById("searchInput").value = "";
+    document.getElementById("typeFilter").value = "ALL";
+    document.getElementById("resetFiltersBtn").addEventListener("click", () => {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("typeFilter").value = "ALL";
+      renderList();
+    });
 
     syncNoEmbedButton();
     updateDownloadLaterTabBadge();
