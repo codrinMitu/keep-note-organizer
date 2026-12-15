@@ -750,19 +750,9 @@
       }
     }
 
-    function toSpotifyEmbedUrl(spotifyUrl) {
-      if (!spotifyUrl) return "";
-      try {
-        const u = new URL(spotifyUrl);
-        const h = u.hostname.toLowerCase();
-        if (h !== "open.spotify.com" && !h.endsWith(".spotify.com")) return "";
-        const cleanPath = u.pathname.replace(/^\/intl-[a-z-]+/i, "");
-        const match = cleanPath.match(/\/(track|album|playlist|episode|show)\/([a-zA-Z0-9]+)/);
-        if (!match) return "";
-        return `https://open.spotify.com/embed/${match[1]}/${match[2]}`;
-      } catch (e) {
-        return "";
-      }
+    function toSpotifyEmbedUrl(_spotifyUrl) {
+      // Spotify embeds disabled: keep direct Spotify links only.
+      return "";
     }
 
     function normalizeAppleStorefront(urlStr) {
@@ -1235,33 +1225,14 @@
         return;
       }
 
-      const spotifyEmbed = toSpotifyEmbedUrl(spUrl);
-      if (spotifyEmbed) {
-        const height = type === "Album" || type === "Playlist" ? 352 : 152;
-        if (card) {
-          const badgeRow = card.querySelector(".meta-row");
-          if (badgeRow && !badgeRow.querySelector(".badge-spotify")) {
-            const b = document.createElement("span");
-            b.className = "badge badge-spotify";
-            b.textContent = "Spotify Fallback";
-            badgeRow.appendChild(b);
-          }
-          if (type === "Song") {
-            ensureDownloadLaterButtonOnCard(card, rowObj, true);
-          }
-        }
-        slot.innerHTML = `<iframe allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" frameborder="0" height="${height}" loading="lazy" src="${spotifyEmbed}"></iframe>`;
-        return;
-      }
-
-      // If Spotify search returned a Spotify fallback link for a song, show Download Later & direct Spotify action
+      // Spotify embeds removed: keep direct Spotify link & Download Later button without mounting Spotify iframes.
       if (spUrl && isSpotifyUrl(spUrl) && type === "Song") {
         if (card) {
           ensureDownloadLaterButtonOnCard(card, rowObj, true);
         }
       }
 
-      if (amUrl && !appleEmbed) {
+      if (!appleEmbed) {
         slot.remove();
         return;
       }
@@ -1384,7 +1355,7 @@
       listEl.innerHTML = "";
 
       if (filtered.length === 0) {
-        listEl.innerHTML = `<div class="empty-state">No songs in Download Later yet. Songs with a Spotify embed show a <strong>⬇ Download Later</strong> button next to Archive.</div>`;
+        listEl.innerHTML = `<div class="empty-state">No songs in Download Later yet. Songs with a Spotify link show a <strong>⬇ Download Later</strong> button next to Archive.</div>`;
         return;
       }
 
@@ -1623,9 +1594,7 @@
           if (cat.isNew && !cat.isMissing) {
             badgesHtml += `<span class="badge badge-new-cat" title="Dynamic category created from CSV">New Category</span>`;
           }
-          if (hasSpotifyEmbed) {
-            badgesHtml += `<span class="badge badge-spotify">Spotify Fallback</span>`;
-          }
+
           warnings.forEach(w => {
             badgesHtml += `<span class="badge badge-warn" title="${escapeHtml(w)}">⚠ ${escapeHtml(w)}</span>`;
           });
@@ -1685,7 +1654,7 @@
             };
           }
 
-          if (activeTab === "Music" && !noEmbedMode && (type !== "Artist" || appleUrl || hasSpotifyEmbed)) {
+          if (activeTab === "Music" && !noEmbedMode && type !== "Artist") {
             const slot = document.createElement("div");
             slot.className = "embed-slot";
             slot.dataset.type = type;
