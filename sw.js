@@ -1,4 +1,4 @@
-const CACHE_NAME = "cultural-recipes-pwa-v6";
+const CACHE_NAME = "cultural-recipes-pwa-v7";
 const APP_SHELL = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -22,7 +22,8 @@ self.addEventListener("fetch", (event) => {
   if (
     url.hostname.includes("google.com") ||
     url.hostname.includes("apple.com") ||
-    url.hostname.includes("spotify.com")
+    url.hostname.includes("spotify.com") ||
+    url.hostname.includes("deezer.com")
   ) {
     return;
   }

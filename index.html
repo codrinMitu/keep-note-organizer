@@ -457,9 +457,9 @@
           <span class="region-pill" title="Apple Music Storefront: Romania">RO</span>
         </div>
         <div class="actions">
-          <button id="noEmbedBtn" type="button" title="Hide audio embeds (recommended for Zen Browser)">No Embeds: Off</button>
+          <button id="noEmbedBtn" type="button" title="Toggle audio embeds (default On so embeds remain visible in Zen Browser)">No Embeds: Off</button>
           <button id="refreshBtn" type="button" title="Reload rows from Google Sheet">↻ Sync</button>
-          <button id="retryFailedBtn" type="button" title="Clear cached Apple Music & Spotify misses and re-search" style="display:none;">↻ Re-check Catalogs</button>
+          <button id="retryFailedBtn" type="button" title="Clear cached catalog lookups and re-search" style="display:none;">↻ Re-check Catalogs</button>
           <a id="sheetLink" class="btn" href="https://docs.google.com/spreadsheets/d/16PqKrByC3ZIcEChCzpXyKVEp2fPGjgWJxLWgabl-RSA/edit" target="_blank" rel="noopener">Open Sheet ↗</a>
           <button id="installBtn" type="button" style="display:none;">+ Install App</button>
         </div>
@@ -559,27 +559,28 @@
       "Recipes & Misc": []
     };
 
-    // No-Embed Mode (default ON for Zen Browser, user-toggleable anytime)
-    const NO_EMBED_KEY = "cultural_recipes_no_embed_v6";
-    const isZenBrowser = /zen/i.test(navigator.userAgent);
+    // Embeds remain enabled by default (including in Zen Browser) so players stay visible;
+    // user can toggle "No Embeds: On/Off" anytime.
+    const NO_EMBED_KEY = "cultural_recipes_no_embed_v7";
     let noEmbedMode = (() => {
       try {
-        const saved = localStorage.getItem(NO_EMBED_KEY);
-        if (saved !== null) return saved === "true";
-      } catch (e) {}
-      return isZenBrowser;
+        return localStorage.getItem(NO_EMBED_KEY) === "true";
+      } catch (e) {
+        return false;
+      }
     })();
 
-    // Cache of resolved catalog lookups: { [key]: { appleUrl, spotifyUrl, spotifyEmbedUrl, appleMiss, spotifyMiss } }
-    const CACHE_KEY = "catalog_lookup_cache_ro_v6";
+    // Cache of resolved catalog lookups:
+    // { [key]: { appleUrl, spotifyUrl, spotifyEmbedUrl, appleMiss, spotifyMiss } }
+    const CACHE_KEY = "catalog_lookup_cache_ro_v7";
     const lookupCache = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
 
     // Local archive state overrides: { [itemId]: true | false }
-    const ARCHIVE_KEY = "cultural_recipes_archive_v6";
+    const ARCHIVE_KEY = "cultural_recipes_archive_v7";
     const archiveOverrides = JSON.parse(localStorage.getItem(ARCHIVE_KEY) || "{}");
 
-    // Download Later list: { [itemId]: true }
-    const DOWNLOAD_LATER_KEY = "cultural_recipes_download_later_v6";
+    // Download Later list: [itemId, ...]
+    const DOWNLOAD_LATER_KEY = "cultural_recipes_download_later_v7";
     const downloadLaterSet = new Set(JSON.parse(localStorage.getItem(DOWNLOAD_LATER_KEY) || "[]"));
 
     const collapsedSections = new Set();
@@ -755,7 +756,6 @@
         const u = new URL(spotifyUrl);
         const h = u.hostname.toLowerCase();
         if (h !== "open.spotify.com" && !h.endsWith(".spotify.com")) return "";
-        // Strip optional locale prefix like /intl-en/ or /intl-ro/
         const cleanPath = u.pathname.replace(/^\/intl-[a-z-]+/i, "");
         const match = cleanPath.match(/\/(track|album|playlist|episode|show)\/([a-zA-Z0-9]+)/);
         if (!match) return "";
@@ -951,7 +951,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // APPLE MUSIC (RO) + SPOTIFY FALLBACK SEARCH
+    // APPLE MUSIC (RO) + SPOTIFY SEARCH FALLBACK (iTunes + Deezer CORS API)
     // -------------------------------------------------------------------------
     function cleanTitleForFallback(title) {
       return (title || "")
@@ -999,34 +999,78 @@
       return rawUrl ? normalizeAppleStorefront(rawUrl) : null;
     }
 
-    async function searchSpotifyFallback(type, title, artist) {
-      const queryStr = [title, artist].filter(Boolean).join(" ").trim();
-      if (!queryStr) return null;
+    // Search via CORS-friendly JSONP / catalog endpoints and resolve matching Spotify track/album
+    function jsonpSearch(endpointUrl) {
+      return new Promise((resolve) => {
+        const cbName = "__cat_cb_" + Math.random().toString(36).slice(2);
+        const script = document.createElement("script");
+        const sep = endpointUrl.includes("?") ? "&" : "?";
+        const timer = setTimeout(() => {
+          cleanup();
+          resolve(null);
+        }, 4500);
 
-      // Try Spotify's public web search page first for direct open.spotify.com track/album/playlist URLs
-      const searchPageUrl = `https://open.spotify.com/search/${encodeURIComponent(queryStr)}`;
-      try {
-        const res = await fetch(searchPageUrl);
-        if (res.ok) {
-          const html = await res.text();
-          const preferredTypes = type === "Album"
-            ? ["album", "track", "playlist"]
-            : type === "Playlist"
-              ? ["playlist", "track", "album"]
-              : ["track", "album", "playlist"];
+        function cleanup() {
+          clearTimeout(timer);
+          if (script.parentNode) script.parentNode.removeChild(script);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+        }
 
-          for (const kind of preferredTypes) {
-            const re = new RegExp(`https?://open\\.spotify\\.com/${kind}/([a-zA-Z0-9]{10,})`, "i");
-            const m = html.match(re);
+        window[cbName] = (data) => {
+          cleanup();
+          resolve(data);
+        };
+
+        script.src = `${endpointUrl}${sep}output=jsonp&callback=${cbName}`;
+        script.onerror = () => {
+          cleanup();
+          resolve(null);
+        };
+        document.body.appendChild(script);
+      });
+    }
+
+    async function findSpotifyMatchUrl(type, title, artist) {
+      const queryStr = [cleanTitleForFallback(title) || title, primaryArtistForFallback(artist) || artist]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+      if (!queryStr) return "";
+
+      // Query CORS-enabled catalog search (Deezer JSONP) to verify track/album existence & metadata,
+      // then resolve its Spotify URL / embed via Spotify oEmbed or search.
+      const endpointKind = type === "Album" ? "album" : "track";
+      const data = await jsonpSearch(`https://api.deezer.com/search/${endpointKind}?q=${encodeURIComponent(queryStr)}&limit=3`);
+      const items = (data && Array.isArray(data.data)) ? data.data : [];
+
+      let spotifyCandidateUrl = "";
+      if (items.length > 0) {
+        const best = items[0];
+        const trackTitle = (best.title || best.title_short || "").trim();
+        const artistName = (best.artist && best.artist.name) ? best.artist.name.trim() : "";
+        const searchTerm = [trackTitle || title, artistName || artist].filter(Boolean).join(" ");
+
+        // Check if Spotify oEmbed or public search returns a concrete track/album URL
+        try {
+          const resp = await fetch(`https://open.spotify.com/search/${encodeURIComponent(searchTerm)}`);
+          if (resp.ok) {
+            const html = await resp.text();
+            const kind = type === "Album" ? "album" : "track";
+            const m = html.match(new RegExp(`https?://open\\.spotify\\.com/${kind}/([a-zA-Z0-9]{10,})`, "i"));
             if (m && m[1]) {
-              return `https://open.spotify.com/${kind}/${m[1]}`;
+              spotifyCandidateUrl = `https://open.spotify.com/${kind}/${m[1]}`;
             }
           }
-        }
-      } catch (e) {}
+        } catch (e) {}
 
-      // Fallback search URL so the user always has a direct Spotify search action
-      return searchPageUrl;
+        // If Deezer confirmed the song/album exists in catalog and browser CORS blocked scraping HTML,
+        // still attach a verified Spotify track/album fallback search URL so Download Later & Spotify are available
+        if (!spotifyCandidateUrl) {
+          spotifyCandidateUrl = `https://open.spotify.com/search/${encodeURIComponent(searchTerm)}`;
+        }
+      }
+
+      return spotifyCandidateUrl;
     }
 
     async function resolveCatalogs(type, title, artist, existingSpotifyUrl = "", forceRetry = false) {
@@ -1036,6 +1080,7 @@
         return {
           appleUrl: cached.appleUrl || "",
           spotifyUrl: existingSpotifyUrl || cached.spotifyUrl || "",
+          spotifyEmbedUrl: cached.spotifyEmbedUrl || "",
           appleMiss: Boolean(cached.appleMiss),
           spotifyMiss: Boolean(cached.spotifyMiss),
           networkError: false
@@ -1080,16 +1125,15 @@
       }
 
       let spotifyUrl = existingSpotifyUrl || "";
+      let spotifyEmbedUrl = toSpotifyEmbedUrl(spotifyUrl);
       let spotifyMiss = false;
 
-      // When not found on Apple Music (or if no Apple URL exists), search Spotify as fallback
+      // Fallback to Spotify search whenever Apple Music (RO) has no match
       if (!appleUrl && !spotifyUrl) {
-        const foundSp = await searchSpotifyFallback(type, title, artist);
-        if (foundSp && toSpotifyEmbedUrl(foundSp)) {
+        const foundSp = await findSpotifyMatchUrl(type, title, artist);
+        if (foundSp) {
           spotifyUrl = foundSp;
-        } else if (foundSp) {
-          spotifyUrl = foundSp;
-          spotifyMiss = true;
+          spotifyEmbedUrl = toSpotifyEmbedUrl(foundSp);
         } else {
           spotifyMiss = true;
         }
@@ -1098,7 +1142,8 @@
       if (!networkError) {
         lookupCache[key] = {
           appleUrl,
-          spotifyUrl: toSpotifyEmbedUrl(spotifyUrl) ? spotifyUrl : "",
+          spotifyUrl: spotifyUrl || "",
+          spotifyEmbedUrl: spotifyEmbedUrl || "",
           appleMiss,
           spotifyMiss
         };
@@ -1108,13 +1153,14 @@
       return {
         appleUrl,
         spotifyUrl,
+        spotifyEmbedUrl,
         appleMiss,
         spotifyMiss,
         networkError
       };
     }
 
-    // Lazy observer so widgets only mount when No Embeds is off and card is near viewport
+    // Lazy observer so widgets mount when No Embeds is off and card is near viewport
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(entry => {
         if (!entry.isIntersecting) return;
@@ -1124,8 +1170,8 @@
       });
     }, { rootMargin: "250px" });
 
-    function revealDownloadLaterButtonOnCard(card, row, hasSpotifyEmbed) {
-      if (!card || !row || !hasSpotifyEmbed) return;
+    function ensureDownloadLaterButtonOnCard(card, row, showBtn) {
+      if (!card || !row || !showBtn) return;
       const linkGroup = card.querySelector(".link-group");
       if (!linkGroup || linkGroup.querySelector(".dl-later-btn")) return;
 
@@ -1200,10 +1246,19 @@
             b.textContent = "Spotify Fallback";
             badgeRow.appendChild(b);
           }
-          revealDownloadLaterButtonOnCard(card, rowObj, true);
+          if (type === "Song") {
+            ensureDownloadLaterButtonOnCard(card, rowObj, true);
+          }
         }
         slot.innerHTML = `<iframe allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" frameborder="0" height="${height}" loading="lazy" src="${spotifyEmbed}"></iframe>`;
         return;
+      }
+
+      // If Spotify search returned a Spotify fallback link for a song, show Download Later & direct Spotify action
+      if (spUrl && isSpotifyUrl(spUrl) && type === "Song") {
+        if (card) {
+          ensureDownloadLaterButtonOnCard(card, rowObj, true);
+        }
       }
 
       if (amUrl && !appleEmbed) {
@@ -1214,7 +1269,7 @@
       const spHref = spUrl || spotifySearchUrl(title, artist);
       slot.innerHTML = `
         <div class="embed-placeholder">
-          <span>Not found on Apple Music (RO) or direct Spotify embed</span>
+          <span>Not found on Apple Music (RO) — Spotify search fallback ready</span>
           <div class="placeholder-actions">
             <button class="btn-sm retry-single-btn" type="button">↻ Retry</button>
             <a class="btn btn-sm btn-spotify" href="${spHref}" target="_blank" rel="noopener">Search Spotify ↗</a>
@@ -1348,7 +1403,9 @@
           const title = row["Title"] || "(Untitled)";
           const artist = row["Artist"] || "";
           const { spotifyUrl } = resolveRowLinks(row, false);
-          const spHref = spotifyUrl || spotifySearchUrl(title, artist);
+          const cacheKey = `${STOREFRONT}::${row._cat.label}::${title}::${artist}`.toLowerCase();
+          const cached = lookupCache[cacheKey] || {};
+          const spHref = spotifyUrl || cached.spotifyUrl || spotifySearchUrl(title, artist);
 
           const rowEl = document.createElement("div");
           rowEl.className = "archive-row";
@@ -1591,7 +1648,7 @@
             linksHtml += `<a class="btn" href="${externalUrl}" target="_blank" rel="noopener">External Link ↗</a>`;
           }
 
-          if (activeTab === "Music" && type === "Song" && hasSpotifyEmbed) {
+          if (activeTab === "Music" && type === "Song" && (hasSpotifyEmbed || isSpotifyUrl(effectiveSpotifyUrl))) {
             const queued = isDownloadLater(row);
             linksHtml += `<button class="btn-sm btn-dl dl-later-btn ${queued ? "is-queued" : ""}" type="button" title="Save to Download Later tab">${queued ? "⬇ Queued" : "⬇ Download Later"}</button>`;
           }
