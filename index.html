@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#111113" />
+  <title>Cultural &amp; Recipes</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <style>
+    :root {
+      --bg: #0f0f12;
+      --surface: #18181d;
+      --surface-hover: #202027;
+      --border: #2a2a33;
+      --text: #f3f3f6;
+      --muted: #9898a6;
+      --accent: #fa243c;
+      --accent-soft: rgba(250, 36, 60, 0.14);
+      --pill: #24242d;
+      --ok: #2ecc71;
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(15, 15, 18, 0.88);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 18px;
+    }
+    .header-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    button, .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 9px;
+      font-size: 0.84rem;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover, .btn:hover {
+      background: var(--surface-hover);
+      border-color: #3d3d4b;
+    }
+    .btn-sm {
+      padding: 4px 9px;
+      font-size: 0.78rem;
+      border-radius: 7px;
+    }
+    .btn-apple {
+      background: var(--accent-soft);
+      border-color: rgba(250, 36, 60, 0.35);
+      color: #ff6b7c;
+    }
+    .btn-apple:hover {
+      background: rgba(250, 36, 60, 0.24);
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+    .tab {
+      border-radius: 999px;
+      padding: 6px 14px;
+      background: transparent;
+      border-color: transparent;
+      color: var(--muted);
+    }
+    .tab.active {
+      background: var(--text);
+      color: var(--bg);
+      font-weight: 600;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    input[type="search"], select {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 9px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    input[type="search"] {
+      flex: 1;
+      min-width: 200px;
+    }
+    input[type="search"]:focus, select:focus {
+      border-color: #555568;
+    }
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 18px;
+    }
+    .status-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .status-banner strong { color: var(--text); }
+    .stats-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .stats {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card.checked {
+      opacity: 0.58;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .title-block {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+      flex: 1;
+    }
+    .meta-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--pill);
+      color: var(--muted);
+    }
+    .badge-new-cat {
+      background: rgba(99, 102, 241, 0.16);
+      color: #a5b4fc;
+    }
+    .badge-warn {
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+    .song-title {
+      font-size: 1.04rem;
+      font-weight: 650;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .artist-name {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .note-text {
+      font-size: 0.84rem;
+      color: #b4b4c2;
+      margin-top: 2px;
+    }
+    .link-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .embed-slot {
+      width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .embed-slot iframe {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      display: block;
+      background: #141418;
+    }
+    .embed-placeholder {
+      font-size: 0.82rem;
+      color: var(--muted);
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .placeholder-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="top-bar">
+        <h1>Cultural &amp; Recipes</h1>
+        <div class="actions">
+          <button id="refreshBtn" title="Reload rows from Google Sheet">↻ Sync</button>
+          <button id="retryFailedBtn" title="Clear cached Apple Music misses and re-search" style="display:none;">↻ Re-check Apple Music</button>
+          <a id="sheetLink" class="btn" target="_blank" rel="noopener">Open Sheet ↗</a>
+          <button id="installBtn" style="display:none;">+ Install App</button>
+        </div>
+      </div>
+      <div class="tabs" id="mainTabs">
+        <button class="tab active" data-tab="Music">Music</button>
+        <button class="tab" data-tab="Watch & Read">Watch &amp; Read</button>
+        <button class="tab" data-tab="Recipes & Misc">Recipes &amp; Misc</button>
+      </div>
+      <div class="controls">
+        <input type="search" id="searchInput" placeholder="Search title, artist, creator, notes..." />
+        <select id="typeFilter">
+          <option value="ALL">All Types</option>
+        </select>
+        <select id="statusFilter">
+          <option value="ALL">All Items</option>
+          <option value="UNCHECKED">Unchecked Only</option>
+          <option value="CHECKED">Checked Only</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="banner" class="status-banner" style="display:none;"></div>
+    <div class="stats-row">
+      <div id="stats" class="stats"></div>
+    </div>
+    <div id="list" class="grid"></div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // CONFIGURATION: Your Google Sheet ID ("Cultural & Recipes")
+    // Ensure sharing is set to "Anyone with the link can view" so CSV fetch works.
+    // =========================================================================
+    const SHEET_ID = "16PqKrByC3ZIcEChCzpXyKVEp2fPGjgWJxLWgabl-RSA";
+
+    const SHEET_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`;
+    document.getElementById("sheetLink").href = SHEET_URL;
+
+    // Known canonical categories per tab (any brand-new category in the CSV is also supported dynamically)
+    const KNOWN_CATEGORIES = {
+      "Music": ["Song", "Album", "Artist", "Playlist"],
+      "Watch & Read": ["TV Show", "Movie", "Book", "Misc Cultural"],
+      "Recipes & Misc": ["Recipe", "Resource", "Personal Note"]
+    };
+
+    const CATEGORY_ALIASES = {
+      "songs": "Song",
+      "track": "Song",
+      "tracks": "Song",
+      "albums": "Album",
+      "ep": "Album",
+      "artists": "Artist",
+      "band": "Artist",
+      "playlists": "Playlist",
+      "podcasts": "Podcast",
+      "tv": "TV Show",
+      "tv shows": "TV Show",
+      "show": "TV Show",
+      "series": "TV Show",
+      "movies": "Movie",
+      "film": "Movie",
+      "films": "Movie",
+      "books": "Book",
+      "books / literature": "Book",
+      "literature": "Book",
+      "novel": "Book",
+      "misc": "Misc Cultural",
+      "cultural": "Misc Cultural",
+      "recipes": "Recipe",
+      "resources": "Resource",
+      "link": "Resource",
+      "note": "Personal Note",
+      "notes": "Personal Note"
+    };
+
+    let activeTab = "Music";
+    let tabData = {
+      "Music": [],
+      "Watch & Read": [],
+      "Recipes & Misc": []
+    };
+
+    // Cache of resolved iTunes/Apple Music URLs ("NOT_FOUND" is stored for confirmed misses; network errors are NOT cached)
+    const CACHE_KEY = "am_lookup_cache_v3";
+    const lookupCache = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+    // Session-level bypass set when user clicks "Wrong link?" on a bad CSV Apple Music link
+    const bypassedCsvLinks = new Set();
+
+    function saveLookupCache() {
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(lookupCache));
+      } catch (e) {}
+      updateRetryButtonVisibility();
+    }
+
+    function updateRetryButtonVisibility() {
+      const hasMisses = Object.values(lookupCache).some(v => v === "NOT_FOUND");
+      const btn = document.getElementById("retryFailedBtn");
+      btn.style.display = (activeTab === "Music" && hasMisses) ? "inline-flex" : "none";
+    }
+
+    // -------------------------------------------------------------------------
+    // EXCEPTION HANDLER 1: Category Normalization & New/Missing Category Support
+    // -------------------------------------------------------------------------
+    function normalizeCategory(tabName, rawVal) {
+      const trimmed = (rawVal || "").trim();
+      if (!trimmed) {
+        return { label: "Uncategorized", isNew: true, isMissing: true };
+      }
+      const lower = trimmed.toLowerCase();
+      const knownList = KNOWN_CATEGORIES[tabName] || [];
+
+      // Exact case-insensitive match to canonical category
+      const canonicalHit = knownList.find(k => k.toLowerCase() === lower);
+      if (canonicalHit) {
+        return { label: canonicalHit, isNew: false, isMissing: false };
+      }
+
+      // Common plural/synonym alias match
+      if (CATEGORY_ALIASES[lower]) {
+        return { label: CATEGORY_ALIASES[lower], isNew: false, isMissing: false };
+      }
+
+      // Brand-new category not seen before: preserve cleanly with Title Case if all-lowercase
+      const formatted = trimmed === lower
+        ? trimmed.replace(/\w/g, c => c.toUpperCase())
+        : trimmed;
+      return { label: formatted, isNew: true, isMissing: false };
+    }
+
+    // -------------------------------------------------------------------------
+    // EXCEPTION HANDLER 3: Link Validation, Repair & Cross-Column Routing
+    // -------------------------------------------------------------------------
+    const PLACEHOLDER_VALUES = new Set(["n/a", "na", "none", "null", "-", "--", "tbd", "pending", "unknown"]);
+    const APPLE_DOMAINS = new Set([
+      "music.apple.com",
+      "embed.music.apple.com",
+      "geo.music.apple.com",
+      "itunes.apple.com"
+    ]);
+
+    function validateAndRepairUrl(raw) {
+      const val = (raw || "").trim();
+      if (!val || PLACEHOLDER_VALUES.has(val.toLowerCase())) {
+        return { status: "empty", url: "", raw: val };
+      }
+      // Reject obvious spaces or non-domain strings
+      if (/\s/.test(val)) {
+        return { status: "invalid", url: "", raw: val, reason: "Contains spaces" };
+      }
+      let candidate = val;
+      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(candidate)) {
+        // Auto-repair schemeless URLs like "www.example.com" or "turtlenek.net/playlists/"
+        if (/^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+([/?#].*)?$/.test(candidate)) {
+          candidate = "https://" + candidate;
+        } else {
+          return { status: "invalid", url: "", raw: val, reason: "Not a valid web URL" };
+        }
+      }
+      try {
+        const parsed = new URL(candidate);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          return { status: "invalid", url: "", raw: val, reason: "Unsupported protocol" };
+        }
+        if (!parsed.hostname.includes(".")) {
+          return { status: "invalid", url: "", raw: val, reason: "Invalid domain" };
+        }
+        const host = parsed.hostname.toLowerCase();
+        const isApple = APPLE_DOMAINS.has(host) || host.endsWith(".music.apple.com");
+        return { status: "valid", url: parsed.toString(), raw: val, isApple };
+      } catch (e) {
+        return { status: "invalid", url: "", raw: val, reason: "Malformed URL" };
+      }
+    }
+
+    function resolveRowLinks(row, bypassAppleCsv) {
+      const amParsed = validateAndRepairUrl(row["Apple Music URL"]);
+      const extParsed = validateAndRepairUrl(row["External URL"]);
+      const warnings = [];
+
+      let appleUrl = "";
+      let externalUrl = "";
+
+      if (amParsed.status === "invalid") {
+        warnings.push(`Invalid Apple Music URL in sheet ("${amParsed.raw}")`);
+      } else if (amParsed.status === "valid") {
+        if (amParsed.isApple) {
+          if (!bypassAppleCsv) {
+            appleUrl = amParsed.url;
+          }
+        } else {
+          // Non-Apple link (e.g. Spotify/YouTube/Bandcamp) placed in Apple Music URL column
+          externalUrl = amParsed.url;
+          warnings.push("Non-Apple link routed to External Link");
+        }
+      }
+
+      if (extParsed.status === "invalid") {
+        warnings.push(`Invalid External URL in sheet ("${extParsed.raw}")`);
+      } else if (extParsed.status === "valid") {
+        if (extParsed.isApple && !appleUrl && !bypassAppleCsv) {
+          // Apple Music link placed in External URL column
+          appleUrl = extParsed.url;
+        } else if (!externalUrl) {
+          externalUrl = extParsed.url;
+        }
+      }
+
+      return { appleUrl, externalUrl, warnings };
+    }
+
+    function toEmbedUrl(appleMusicUrl) {
+      if (!appleMusicUrl) return "";
+      try {
+        const u = new URL(appleMusicUrl);
+        const host = u.hostname.toLowerCase();
+        if (!APPLE_DOMAINS.has(host) && !host.endsWith(".music.apple.com")) {
+          return "";
+        }
+        // Only playable catalog paths embed cleanly (artist/search pages do not support iframe embeds)
+        const playablePath = /\/(album|song|playlist|music-video|station)\//.test(u.pathname);
+        if (!playablePath) return "";
+        u.hostname = "embed.music.apple.com";
+        return u.toString();
+      } catch (e) {
+        return "";
+      }
+    }
+
+    function appleSearchUrl(title, artist) {
+      const q = encodeURIComponent([title, artist].filter(Boolean).join(" "));
+      return `https://music.apple.com/us/search?term=${q}`;
+    }
+
+    // RFC-4180 CSV parser (supports CRLF, LF, and CR line endings cleanly)
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let field = "";
+      let inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        const next = text[i + 1];
+        if (inQuotes) {
+          if (c === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (c === '"') {
+            inQuotes = false;
+          } else {
+            field += c;
+          }
+        } else {
+          if (c === '"') {
+            inQuotes = true;
+          } else if (c === ',') {
+            row.push(field.trim());
+            field = "";
+          } else if (c === '
+' || c === '') {
+            row.push(field.trim());
+            rows.push(row);
+            row = [];
+            field = "";
+            if (c === '' && next === '
+') i++;
+          } else {
+            field += c;
+          }
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field.trim());
+        rows.push(row);
+      }
+      if (rows.length < 2) return [];
+      const headers = rows[0];
+      return rows.slice(1)
+        .filter(r => r.some(cell => cell !== ""))
+        .map(r => {
+          const obj = {};
+          headers.forEach((h, idx) => { obj[h] = r[idx] || ""; });
+          return obj;
+        });
+    }
+
+    async function fetchSheetTab(tabName) {
+      const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tabName)}&_=${Date.now()}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      if (text.trim().startsWith("<!DOCTYPE html") || text.includes("ServiceLogin")) {
+        throw new Error("SHEET_PRIVATE");
+      }
+      return parseCSV(text);
+    }
+
+    // -------------------------------------------------------------------------
+    // EXCEPTION HANDLER 2: Multi-Pass Apple Music Search & Failure Recovery
+    // -------------------------------------------------------------------------
+    function cleanTitleForFallback(title) {
+      return (title || "")
+        .replace(/\([^)]*\)/g, " ")
+        .replace(/\[[^\]]*\]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function primaryArtistForFallback(artist) {
+      return (artist || "")
+        .split(/\s+(?:&|feat\.?|ft\.?|with|x)\s+/i)[0]
+        .trim();
+    }
+
+    async function queryItunes(term, entity) {
+      const entityParam = entity ? `&entity=${encodeURIComponent(entity)}` : "";
+      const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}${entityParam}&limit=5`);
+      if (!res.ok) throw new Error(`iTunes HTTP ${res.status}`);
+      const data = await res.json();
+      return data.results || [];
+    }
+
+    function pickBestItunesMatch(results, title, artist, type) {
+      const normTitle = title.toLowerCase().trim();
+      const normArtist = (artist || "").toLowerCase().trim();
+
+      let match = results.find(item => {
+        const itemName = (item.trackName || item.collectionName || item.artistName || "").toLowerCase();
+        const itemArtist = (item.artistName || "").toLowerCase();
+        const titleOk = itemName.includes(normTitle) || normTitle.includes(itemName);
+        const artistOk = !normArtist || itemArtist.includes(normArtist) || normArtist.includes(itemArtist);
+        return titleOk && artistOk;
+      });
+
+      if (!match && results.length > 0 && type !== "Artist") {
+        const first = results[0];
+        const firstArtist = (first.artistName || "").toLowerCase();
+        if (!normArtist || firstArtist.includes(normArtist) || normArtist.includes(firstArtist)) {
+          match = first;
+        }
+      }
+
+      return match ? (match.trackViewUrl || match.collectionViewUrl || match.artistLinkUrl || null) : null;
+    }
+
+    async function resolveAppleMusic(type, title, artist, forceRetry = false) {
+      const key = `${type}::${title}::${artist}`.toLowerCase();
+      if (!forceRetry && (key in lookupCache)) {
+        if (lookupCache[key] === "NOT_FOUND") {
+          return { status: "not_found", url: null };
+        }
+        return { status: "found", url: lookupCache[key] };
+      }
+
+      const entityMap = {
+        "Song": "song",
+        "Album": "album",
+        "Artist": "musicArtist",
+        "Podcast": "podcast"
+      };
+      const entity = entityMap[type] || "";
+
+      try {
+        // Pass 1: Full title + artist
+        const fullTerm = [title, artist].filter(Boolean).join(" ");
+        let results = await queryItunes(fullTerm, entity);
+        let viewUrl = pickBestItunesMatch(results, title, artist, type);
+
+        // Pass 2: Fallback with cleaned title (stripped parentheticals) & primary artist
+        if (!viewUrl) {
+          const cleanT = cleanTitleForFallback(title);
+          const cleanA = primaryArtistForFallback(artist);
+          const fallbackTerm = [cleanT, cleanA].filter(Boolean).join(" ");
+          if (fallbackTerm && fallbackTerm.toLowerCase() !== fullTerm.toLowerCase()) {
+            results = await queryItunes(fallbackTerm, entity);
+            viewUrl = pickBestItunesMatch(results, cleanT, cleanA, type);
+          }
+        }
+
+        if (viewUrl) {
+          lookupCache[key] = viewUrl;
+          saveLookupCache();
+          return { status: "found", url: viewUrl };
+        } else {
+          lookupCache[key] = "NOT_FOUND";
+          saveLookupCache();
+          return { status: "not_found", url: null };
+        }
+      } catch (err) {
+        // Network/rate-limit failure: do NOT cache so user can retry immediately
+        return { status: "error", url: null, error: err.message };
+      }
+    }
+
+    // Lazy observer so widgets only mount as you scroll near them
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const slot = entry.target;
+        observer.unobserve(slot);
+        mountWidget(slot, false);
+      });
+    }, { rootMargin: "250px" });
+
+    async function mountWidget(slot, forceRetry) {
+      const type = slot.dataset.type;
+      const title = slot.dataset.title;
+      const artist = slot.dataset.artist;
+      let amUrl = slot.dataset.amUrl;
+
+      if (!amUrl && type !== "Artist") {
+        slot.innerHTML = `<div class="embed-placeholder"><span>Checking Apple Music catalog…</span></div>`;
+        const res = await resolveAppleMusic(type, title, artist, forceRetry);
+
+        if (res.status === "found" && res.url) {
+          amUrl = res.url;
+          const card = slot.closest(".card");
+          const linkBtn = card ? card.querySelector(".am-direct-link") : null;
+          if (linkBtn) {
+            linkBtn.href = amUrl;
+            linkBtn.textContent = "Apple Music ↗";
+          }
+        } else {
+          const msg = res.status === "error"
+            ? "Apple Music search temporarily unavailable"
+            : "No exact match found on Apple Music";
+          slot.innerHTML = `
+            <div class="embed-placeholder">
+              <span>${msg}</span>
+              <div class="placeholder-actions">
+                <button class="btn-sm retry-single-btn" type="button">↻ Retry</button>
+                <a class="btn btn-sm" href="${appleSearchUrl(title, artist)}" target="_blank" rel="noopener">Search Apple Music ↗</a>
+              </div>
+            </div>`;
+          const retryBtn = slot.querySelector(".retry-single-btn");
+          if (retryBtn) {
+            retryBtn.onclick = () => mountWidget(slot, true);
+          }
+          return;
+        }
+      }
+
+      const embedUrl = toEmbedUrl(amUrl);
+      if (embedUrl) {
+        const height = type === "Song" ? 175 : 450;
+        slot.innerHTML = `<iframe allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write" frameborder="0" height="${height}" sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation" src="${embedUrl}"></iframe>`;
+      } else if (amUrl) {
+        // Valid Apple Music URL that isn't an embeddable track/album/playlist (e.g. artist page)
+        slot.remove();
+      } else {
+        slot.innerHTML = `
+          <div class="embed-placeholder">
+            <span>No Apple Music link available</span>
+            <a class="btn btn-sm" href="${appleSearchUrl(title, artist)}" target="_blank" rel="noopener">Search Apple Music ↗</a>
+          </div>`;
+      }
+    }
+
+    function updateTypeFilterOptions(items) {
+      const filterEl = document.getElementById("typeFilter");
+      const current = filterEl.value;
+      const counts = new Map();
+      items.forEach(item => {
+        const label = item._cat.label;
+        counts.set(label, (counts.get(label) || 0) + 1);
+      });
+
+      const knownOrder = KNOWN_CATEGORIES[activeTab] || [];
+      const allLabels = Array.from(counts.keys()).sort((a, b) => {
+        const idxA = knownOrder.indexOf(a);
+        const idxB = knownOrder.indexOf(b);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        if (a === "Uncategorized") return 1;
+        if (b === "Uncategorized") return -1;
+        return a.localeCompare(b);
+      });
+
+      filterEl.innerHTML = `<option value="ALL">All (${items.length})</option>` +
+        allLabels.map(lbl => `<option value="${escapeHtml(lbl)}">${escapeHtml(lbl)} (${counts.get(lbl)})</option>`).join("");
+      if (allLabels.includes(current)) filterEl.value = current;
+    }
+
+    function renderList() {
+      const listEl = document.getElementById("list");
+      const statsEl = document.getElementById("stats");
+      const q = document.getElementById("searchInput").value.toLowerCase().trim();
+      const typeVal = document.getElementById("typeFilter").value;
+      const statusVal = document.getElementById("statusFilter").value;
+
+      const items = tabData[activeTab] || [];
+
+      const filtered = items.filter(row => {
+        const isChecked = (row["Status"] || "").toUpperCase() === "TRUE";
+        if (statusVal === "CHECKED" && !isChecked) return false;
+        if (statusVal === "UNCHECKED" && isChecked) return false;
+        if (typeVal !== "ALL" && row._cat.label !== typeVal) return false;
+        if (q) {
+          const hay = Object.entries(row)
+            .filter(([k]) => !k.startsWith("_"))
+            .map(([, v]) => v)
+            .join(" ")
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      statsEl.textContent = `Showing ${filtered.length} of ${items.length} items in ${activeTab}`;
+      listEl.innerHTML = "";
+
+      filtered.forEach((row, idx) => {
+        const isChecked = (row["Status"] || "").toUpperCase() === "TRUE";
+        const cat = row._cat;
+        const type = cat.label;
+        const title = row["Title"] || "(Untitled)";
+        const rowKey = `${activeTab}::${idx}::${title}`;
+        const isBypassed = bypassedCsvLinks.has(rowKey);
+        const { appleUrl, externalUrl, warnings } = resolveRowLinks(row, isBypassed);
+
+        const subtitle = activeTab === "Music"
+          ? (row["Artist"] || "")
+          : [row["Creator / Details"] || row["Details"] || "", row["Year"] || ""].filter(Boolean).join(" • ");
+        const notes = activeTab === "Music" ? (row["Notes"] || "") : "";
+
+        const card = document.createElement("article");
+        card.className = "card" + (isChecked ? " checked" : "");
+
+        let badgesHtml = `<span class="badge ${cat.isNew ? "badge-new-cat" : ""}">${escapeHtml(type)}</span>`;
+        if (cat.isNew && !cat.isMissing) {
+          badgesHtml += `<span class="badge badge-new-cat" title="Dynamic category created from CSV">New Category</span>`;
+        }
+        if (isChecked) {
+          badgesHtml += `<span class="badge" style="color:var(--ok);">Checked</span>`;
+        }
+        warnings.forEach(w => {
+          badgesHtml += `<span class="badge badge-warn" title="${escapeHtml(w)}">⚠ ${escapeHtml(w)}</span>`;
+        });
+
+        let linksHtml = "";
+        if (activeTab === "Music") {
+          const href = appleUrl || appleSearchUrl(title, row["Artist"] || "");
+          const label = appleUrl ? "Apple Music ↗" : "Find on Apple Music ↗";
+          linksHtml += `<a class="btn btn-apple am-direct-link" href="${href}" target="_blank" rel="noopener">${label}</a>`;
+          if (appleUrl) {
+            linksHtml += `<button class="btn-sm wrong-link-btn" type="button" title="Ignore CSV link and search Apple Music instead">Wrong link?</button>`;
+          }
+        }
+        if (externalUrl) {
+          linksHtml += `<a class="btn" href="${externalUrl}" target="_blank" rel="noopener">External Link ↗</a>`;
+        }
+
+        card.innerHTML = `
+          <div class="card-header">
+            <div class="title-block">
+              <div class="meta-row">${badgesHtml}</div>
+              <div class="song-title">${escapeHtml(title)}</div>
+              ${subtitle ? `<div class="artist-name">${escapeHtml(subtitle)}</div>` : ""}
+              ${notes ? `<div class="note-text">${escapeHtml(notes)}</div>` : ""}
+            </div>
+            <div class="link-group">${linksHtml}</div>
+          </div>
+        `;
+
+        const wrongBtn = card.querySelector(".wrong-link-btn");
+        if (wrongBtn) {
+          wrongBtn.onclick = () => {
+            bypassedCsvLinks.add(rowKey);
+            renderList();
+          };
+        }
+
+        if (activeTab === "Music" && (type !== "Artist" || appleUrl)) {
+          const slot = document.createElement("div");
+          slot.className = "embed-slot";
+          slot.dataset.type = type;
+          slot.dataset.title = title;
+          slot.dataset.artist = row["Artist"] || "";
+          slot.dataset.amUrl = appleUrl;
+          card.appendChild(slot);
+          observer.observe(slot);
+        }
+
+        listEl.appendChild(card);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function loadActiveTab() {
+      const banner = document.getElementById("banner");
+      banner.style.display = "none";
+      document.getElementById("stats").textContent = `Loading ${activeTab}…`;
+      updateRetryButtonVisibility();
+      try {
+        const rawRows = await fetchSheetTab(activeTab);
+        const typeField = activeTab === "Music" ? "Type" : "Category";
+        const enriched = rawRows.map(r => ({
+          ...r,
+          _cat: normalizeCategory(activeTab, r[typeField])
+        }));
+        tabData[activeTab] = enriched;
+        updateTypeFilterOptions(enriched);
+        renderList();
+      } catch (err) {
+        banner.style.display = "block";
+        if (err.message === "SHEET_PRIVATE") {
+          banner.innerHTML = `<strong>Google Sheet access needed:</strong> Open your <a href="${SHEET_URL}" target="_blank" rel="noopener" style="color:#ff6b7c;">Cultural &amp; Recipes Google Sheet</a>, click <strong>Share</strong>, and set General Access to <strong>"Anyone with the link" (Viewer)</strong>, then click <strong>↻ Sync</strong>.`;
+        } else {
+          banner.innerHTML = `<strong>Could not load tab "${escapeHtml(activeTab)}":</strong> ${escapeHtml(err.message)}. Make sure the sheet is shared as "Anyone with the link can view" and the tab exists.`;
+        }
+        document.getElementById("stats").textContent = "";
+        document.getElementById("list").innerHTML = "";
+      }
+    }
+
+    document.getElementById("mainTabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".tab");
+      if (!btn) return;
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      btn.classList.add("active");
+      activeTab = btn.dataset.tab;
+      document.getElementById("typeFilter").value = "ALL";
+      loadActiveTab();
+    });
+
+    document.getElementById("searchInput").addEventListener("input", renderList);
+    document.getElementById("typeFilter").addEventListener("change", renderList);
+    document.getElementById("statusFilter").addEventListener("change", renderList);
+    document.getElementById("refreshBtn").addEventListener("click", loadActiveTab);
+
+    document.getElementById("retryFailedBtn").addEventListener("click", () => {
+      Object.keys(lookupCache).forEach(k => {
+        if (lookupCache[k] === "NOT_FOUND") delete lookupCache[k];
+      });
+      saveLookupCache();
+      renderList();
+    });
+
+    // PWA install prompt
+    let deferredPrompt;
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      const installBtn = document.getElementById("installBtn");
+      installBtn.style.display = "inline-flex";
+      installBtn.onclick = async () => {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        installBtn.style.display = "none";
+      };
+    });
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    loadActiveTab();
+  </script>
+</body>
+</html>

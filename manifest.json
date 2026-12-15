@@ -1,0 +1,17 @@
+{
+  "name": "Cultural & Recipes",
+  "short_name": "Cultural",
+  "description": "Personal music, watch/read list, and recipes synced with Google Sheets.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f0f12",
+  "theme_color": "#111113",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
