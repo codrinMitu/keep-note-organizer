@@ -280,16 +280,16 @@
       <div class="top-bar">
         <h1>Cultural &amp; Recipes</h1>
         <div class="actions">
-          <button id="refreshBtn" title="Reload rows from Google Sheet">↻ Sync</button>
-          <button id="retryFailedBtn" title="Clear cached Apple Music misses and re-search" style="display:none;">↻ Re-check Apple Music</button>
-          <a id="sheetLink" class="btn" target="_blank" rel="noopener">Open Sheet ↗</a>
-          <button id="installBtn" style="display:none;">+ Install App</button>
+          <button id="refreshBtn" type="button" title="Reload rows from Google Sheet">↻ Sync</button>
+          <button id="retryFailedBtn" type="button" title="Clear cached Apple Music misses and re-search" style="display:none;">↻ Re-check Apple Music</button>
+          <a id="sheetLink" class="btn" href="https://docs.google.com/spreadsheets/d/16PqKrByC3ZIcEChCzpXyKVEp2fPGjgWJxLWgabl-RSA/edit" target="_blank" rel="noopener">Open Sheet ↗</a>
+          <button id="installBtn" type="button" style="display:none;">+ Install App</button>
         </div>
       </div>
       <div class="tabs" id="mainTabs">
-        <button class="tab active" data-tab="Music">Music</button>
-        <button class="tab" data-tab="Watch & Read">Watch &amp; Read</button>
-        <button class="tab" data-tab="Recipes & Misc">Recipes &amp; Misc</button>
+        <button class="tab active" type="button" data-tab="Music">Music</button>
+        <button class="tab" type="button" data-tab="Watch & Read">Watch &amp; Read</button>
+        <button class="tab" type="button" data-tab="Recipes & Misc">Recipes &amp; Misc</button>
       </div>
       <div class="controls">
         <input type="search" id="searchInput" placeholder="Search title, artist, creator, notes..." />
@@ -368,7 +368,7 @@
     };
 
     // Cache of resolved iTunes/Apple Music URLs ("NOT_FOUND" is stored for confirmed misses; network errors are NOT cached)
-    const CACHE_KEY = "am_lookup_cache_v3";
+    const CACHE_KEY = "am_lookup_cache_v4";
     const lookupCache = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
     // Session-level bypass set when user clicks "Wrong link?" on a bad CSV Apple Music link
     const bypassedCsvLinks = new Set();
@@ -410,7 +410,7 @@
 
       // Brand-new category not seen before: preserve cleanly with Title Case if all-lowercase
       const formatted = trimmed === lower
-        ? trimmed.replace(/\w/g, c => c.toUpperCase())
+        ? trimmed.replace(/\b\w/g, c => c.toUpperCase())
         : trimmed;
       return { label: formatted, isNew: true, isMissing: false };
     }
@@ -543,14 +543,12 @@
           } else if (c === ',') {
             row.push(field.trim());
             field = "";
-          } else if (c === '
-' || c === '') {
+          } else if (c === '\n' || c === '\r') {
             row.push(field.trim());
             rows.push(row);
             row = [];
             field = "";
-            if (c === '' && next === '
-') i++;
+            if (c === '\r' && next === '\n') i++;
           } else {
             field += c;
           }
