@@ -18,6 +18,10 @@
       --muted: #9898a6;
       --accent: #fa243c;
       --accent-soft: rgba(250, 36, 60, 0.14);
+      --spotify: #1db954;
+      --spotify-soft: rgba(29, 185, 84, 0.14);
+      --dl: #60a5fa;
+      --dl-soft: rgba(96, 165, 250, 0.14);
       --pill: #24242d;
       --ok: #2ecc71;
       --ok-soft: rgba(46, 204, 113, 0.14);
@@ -60,6 +64,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
     h1 {
       margin: 0;
@@ -103,6 +108,11 @@
       background: var(--surface-hover);
       border-color: #3d3d4b;
     }
+    button.active-toggle {
+      background: rgba(165, 180, 252, 0.16);
+      border-color: rgba(165, 180, 252, 0.45);
+      color: #c7d2fe;
+    }
     .btn-sm {
       padding: 4px 9px;
       font-size: 0.78rem;
@@ -115,6 +125,27 @@
     }
     .btn-apple:hover {
       background: rgba(250, 36, 60, 0.24);
+    }
+    .btn-spotify {
+      background: var(--spotify-soft);
+      border-color: rgba(29, 185, 84, 0.35);
+      color: #4ade80;
+    }
+    .btn-spotify:hover {
+      background: rgba(29, 185, 84, 0.24);
+    }
+    .btn-dl {
+      background: var(--dl-soft);
+      border-color: rgba(96, 165, 250, 0.35);
+      color: #93c5fd;
+    }
+    .btn-dl:hover {
+      background: rgba(96, 165, 250, 0.24);
+    }
+    .btn-dl.is-queued {
+      background: rgba(96, 165, 250, 0.26);
+      border-color: rgba(96, 165, 250, 0.65);
+      color: #dbeafe;
     }
     .btn-check {
       background: var(--ok-soft);
@@ -296,6 +327,10 @@
       background: rgba(99, 102, 241, 0.16);
       color: #a5b4fc;
     }
+    .badge-spotify {
+      background: var(--spotify-soft);
+      color: #4ade80;
+    }
     .badge-warn {
       background: var(--warn-soft);
       color: var(--warn);
@@ -351,7 +386,6 @@
       flex-wrap: wrap;
       align-items: center;
     }
-    /* Text-only Archive Rows */
     .archive-list {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -366,6 +400,7 @@
       padding: 10px 14px;
       border-bottom: 1px solid var(--border);
       font-size: 0.9rem;
+      flex-wrap: wrap;
     }
     .archive-row:last-child {
       border-bottom: none;
@@ -396,6 +431,12 @@
       text-transform: uppercase;
       letter-spacing: 0.03em;
     }
+    .row-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
     .empty-state {
       text-align: center;
       padding: 36px 16px;
@@ -416,8 +457,9 @@
           <span class="region-pill" title="Apple Music Storefront: Romania">RO</span>
         </div>
         <div class="actions">
+          <button id="noEmbedBtn" type="button" title="Hide audio embeds (recommended for Zen Browser)">No Embeds: Off</button>
           <button id="refreshBtn" type="button" title="Reload rows from Google Sheet">↻ Sync</button>
-          <button id="retryFailedBtn" type="button" title="Clear cached Apple Music misses and re-search" style="display:none;">↻ Re-check Apple Music</button>
+          <button id="retryFailedBtn" type="button" title="Clear cached Apple Music & Spotify misses and re-search" style="display:none;">↻ Re-check Catalogs</button>
           <a id="sheetLink" class="btn" href="https://docs.google.com/spreadsheets/d/16PqKrByC3ZIcEChCzpXyKVEp2fPGjgWJxLWgabl-RSA/edit" target="_blank" rel="noopener">Open Sheet ↗</a>
           <button id="installBtn" type="button" style="display:none;">+ Install App</button>
         </div>
@@ -426,6 +468,7 @@
         <button class="tab active" type="button" data-tab="Music">Music</button>
         <button class="tab" type="button" data-tab="Watch & Read">Watch &amp; Read</button>
         <button class="tab" type="button" data-tab="Recipes & Misc">Recipes &amp; Misc</button>
+        <button class="tab" type="button" data-tab="Download Later" id="downloadTabBtn">Download Later</button>
         <button class="tab" type="button" data-tab="Archive" id="archiveTabBtn">Archive</button>
       </div>
       <div class="controls">
@@ -457,14 +500,12 @@
 
     const CONTENT_TABS = ["Music", "Watch & Read", "Recipes & Misc"];
 
-    // Known canonical categories per tab (any brand-new category in the CSV is also supported dynamically)
     const KNOWN_CATEGORIES = {
       "Music": ["Song", "Album", "Artist", "Playlist"],
       "Watch & Read": ["TV Show", "Movie", "Book", "Misc Cultural"],
       "Recipes & Misc": ["Recipe", "Resource", "Personal Note"]
     };
 
-    // Pluralized section headers for each category
     const SECTION_HEADERS = {
       "Song": "Songs",
       "Album": "Albums",
@@ -518,19 +559,46 @@
       "Recipes & Misc": []
     };
 
-    // Cache of resolved iTunes/Apple Music URLs in Romania storefront
-    const CACHE_KEY = "am_lookup_cache_ro_v5";
+    // No-Embed Mode (default ON for Zen Browser, user-toggleable anytime)
+    const NO_EMBED_KEY = "cultural_recipes_no_embed_v6";
+    const isZenBrowser = /zen/i.test(navigator.userAgent);
+    let noEmbedMode = (() => {
+      try {
+        const saved = localStorage.getItem(NO_EMBED_KEY);
+        if (saved !== null) return saved === "true";
+      } catch (e) {}
+      return isZenBrowser;
+    })();
+
+    // Cache of resolved catalog lookups: { [key]: { appleUrl, spotifyUrl, spotifyEmbedUrl, appleMiss, spotifyMiss } }
+    const CACHE_KEY = "catalog_lookup_cache_ro_v6";
     const lookupCache = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
 
     // Local archive state overrides: { [itemId]: true | false }
-    // Merges seamlessly with Google Sheet Status === "TRUE"
-    const ARCHIVE_KEY = "cultural_recipes_archive_v5";
+    const ARCHIVE_KEY = "cultural_recipes_archive_v6";
     const archiveOverrides = JSON.parse(localStorage.getItem(ARCHIVE_KEY) || "{}");
 
-    // Collapsed sections per tab
+    // Download Later list: { [itemId]: true }
+    const DOWNLOAD_LATER_KEY = "cultural_recipes_download_later_v6";
+    const downloadLaterSet = new Set(JSON.parse(localStorage.getItem(DOWNLOAD_LATER_KEY) || "[]"));
+
     const collapsedSections = new Set();
-    // Session-level bypass set when user clicks "Wrong link?" on a bad CSV Apple Music link
     const bypassedCsvLinks = new Set();
+
+    function syncNoEmbedButton() {
+      const btn = document.getElementById("noEmbedBtn");
+      btn.textContent = noEmbedMode ? "No Embeds: On" : "No Embeds: Off";
+      btn.classList.toggle("active-toggle", noEmbedMode);
+    }
+
+    function setNoEmbedMode(val) {
+      noEmbedMode = Boolean(val);
+      try {
+        localStorage.setItem(NO_EMBED_KEY, String(noEmbedMode));
+      } catch (e) {}
+      syncNoEmbedButton();
+      renderList();
+    }
 
     function saveLookupCache() {
       try {
@@ -544,6 +612,13 @@
         localStorage.setItem(ARCHIVE_KEY, JSON.stringify(archiveOverrides));
       } catch (e) {}
       updateArchiveTabBadge();
+    }
+
+    function saveDownloadLater() {
+      try {
+        localStorage.setItem(DOWNLOAD_LATER_KEY, JSON.stringify(Array.from(downloadLaterSet)));
+      } catch (e) {}
+      updateDownloadLaterTabBadge();
     }
 
     function isRowArchived(row) {
@@ -565,14 +640,35 @@
       renderList();
     }
 
-    function getAllArchivedRows() {
+    function isDownloadLater(row) {
+      return downloadLaterSet.has(row._id);
+    }
+
+    function toggleDownloadLater(row) {
+      if (downloadLaterSet.has(row._id)) {
+        downloadLaterSet.delete(row._id);
+      } else {
+        downloadLaterSet.add(row._id);
+      }
+      saveDownloadLater();
+      updateTypeFilterOptions();
+      renderList();
+    }
+
+    function getAllRows() {
       const out = [];
       CONTENT_TABS.forEach(tab => {
-        (tabData[tab] || []).forEach(row => {
-          if (isRowArchived(row)) out.push(row);
-        });
+        (tabData[tab] || []).forEach(row => out.push(row));
       });
       return out;
+    }
+
+    function getAllArchivedRows() {
+      return getAllRows().filter(row => isRowArchived(row));
+    }
+
+    function getDownloadLaterRows() {
+      return getAllRows().filter(row => isDownloadLater(row));
     }
 
     function updateArchiveTabBadge() {
@@ -581,8 +677,16 @@
       btn.textContent = count > 0 ? `Archive (${count})` : "Archive";
     }
 
+    function updateDownloadLaterTabBadge() {
+      const count = downloadLaterSet.size;
+      const btn = document.getElementById("downloadTabBtn");
+      btn.textContent = count > 0 ? `Download Later (${count})` : "Download Later";
+    }
+
     function updateRetryButtonVisibility() {
-      const hasMisses = Object.values(lookupCache).some(v => v === "NOT_FOUND");
+      const hasMisses = Object.values(lookupCache).some(
+        v => v && (v.appleMiss || v.spotifyMiss)
+      );
       const btn = document.getElementById("retryFailedBtn");
       btn.style.display = (activeTab === "Music" && hasMisses) ? "inline-flex" : "none";
     }
@@ -599,7 +703,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // EXCEPTION HANDLER 1: Category Normalization & New/Missing Category Support
+    // CATEGORY NORMALIZATION
     // -------------------------------------------------------------------------
     function normalizeCategory(tabName, rawVal) {
       const trimmed = (rawVal || "").trim();
@@ -625,7 +729,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // EXCEPTION HANDLER 3: Link Validation, Romania Storefront & Routing
+    // LINK VALIDATION, ROMANIA STOREFRONT & SPOTIFY EMBED SUPPORT
     // -------------------------------------------------------------------------
     const PLACEHOLDER_VALUES = new Set(["n/a", "na", "none", "null", "-", "--", "tbd", "pending", "unknown"]);
     const APPLE_DOMAINS = new Set([
@@ -635,12 +739,37 @@
       "itunes.apple.com"
     ]);
 
+    function isSpotifyUrl(urlStr) {
+      try {
+        const u = new URL(urlStr);
+        const h = u.hostname.toLowerCase();
+        return h === "open.spotify.com" || h.endsWith(".spotify.com");
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function toSpotifyEmbedUrl(spotifyUrl) {
+      if (!spotifyUrl) return "";
+      try {
+        const u = new URL(spotifyUrl);
+        const h = u.hostname.toLowerCase();
+        if (h !== "open.spotify.com" && !h.endsWith(".spotify.com")) return "";
+        // Strip optional locale prefix like /intl-en/ or /intl-ro/
+        const cleanPath = u.pathname.replace(/^\/intl-[a-z-]+/i, "");
+        const match = cleanPath.match(/\/(track|album|playlist|episode|show)\/([a-zA-Z0-9]+)/);
+        if (!match) return "";
+        return `https://open.spotify.com/embed/${match[1]}/${match[2]}`;
+      } catch (e) {
+        return "";
+      }
+    }
+
     function normalizeAppleStorefront(urlStr) {
       try {
         const u = new URL(urlStr);
         const host = u.hostname.toLowerCase();
         if (APPLE_DOMAINS.has(host) || host.endsWith(".music.apple.com")) {
-          // Ensure Romania (/ro/) storefront instead of /us/
           u.pathname = u.pathname.replace(/^\/us(\/|$)/i, `/${STOREFRONT}$1`);
           return u.toString();
         }
@@ -688,6 +817,7 @@
 
       let appleUrl = "";
       let externalUrl = "";
+      let spotifyUrl = "";
 
       if (amParsed.status === "invalid") {
         warnings.push(`Invalid Apple Music URL in sheet ("${amParsed.raw}")`);
@@ -696,6 +826,9 @@
           if (!bypassAppleCsv) {
             appleUrl = amParsed.url;
           }
+        } else if (isSpotifyUrl(amParsed.url)) {
+          spotifyUrl = amParsed.url;
+          externalUrl = amParsed.url;
         } else {
           externalUrl = amParsed.url;
           warnings.push("Non-Apple link routed to External Link");
@@ -707,15 +840,18 @@
       } else if (extParsed.status === "valid") {
         if (extParsed.isApple && !appleUrl && !bypassAppleCsv) {
           appleUrl = extParsed.url;
-        } else if (!externalUrl) {
+        } else if (isSpotifyUrl(extParsed.url) && !spotifyUrl) {
+          spotifyUrl = extParsed.url;
+        }
+        if (!externalUrl) {
           externalUrl = extParsed.url;
         }
       }
 
-      return { appleUrl, externalUrl, warnings };
+      return { appleUrl, externalUrl, spotifyUrl, warnings };
     }
 
-    function toEmbedUrl(appleMusicUrl) {
+    function toAppleEmbedUrl(appleMusicUrl) {
       if (!appleMusicUrl) return "";
       try {
         const u = new URL(normalizeAppleStorefront(appleMusicUrl));
@@ -735,6 +871,11 @@
     function appleSearchUrl(title, artist) {
       const q = encodeURIComponent([title, artist].filter(Boolean).join(" "));
       return `https://music.apple.com/${STOREFRONT}/search?term=${q}`;
+    }
+
+    function spotifySearchUrl(title, artist) {
+      const q = encodeURIComponent([title, artist].filter(Boolean).join(" "));
+      return `https://open.spotify.com/search/${q}`;
     }
 
     // RFC-4180 CSV parser (supports CRLF, LF, and CR line endings cleanly)
@@ -810,7 +951,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // EXCEPTION HANDLER 2: Multi-Pass Apple Music Search (Romania Storefront)
+    // APPLE MUSIC (RO) + SPOTIFY FALLBACK SEARCH
     // -------------------------------------------------------------------------
     function cleanTitleForFallback(title) {
       return (title || "")
@@ -858,13 +999,47 @@
       return rawUrl ? normalizeAppleStorefront(rawUrl) : null;
     }
 
-    async function resolveAppleMusic(type, title, artist, forceRetry = false) {
-      const key = `${STOREFRONT}::${type}::${title}::${artist}`.toLowerCase();
-      if (!forceRetry && (key in lookupCache)) {
-        if (lookupCache[key] === "NOT_FOUND") {
-          return { status: "not_found", url: null };
+    async function searchSpotifyFallback(type, title, artist) {
+      const queryStr = [title, artist].filter(Boolean).join(" ").trim();
+      if (!queryStr) return null;
+
+      // Try Spotify's public web search page first for direct open.spotify.com track/album/playlist URLs
+      const searchPageUrl = `https://open.spotify.com/search/${encodeURIComponent(queryStr)}`;
+      try {
+        const res = await fetch(searchPageUrl);
+        if (res.ok) {
+          const html = await res.text();
+          const preferredTypes = type === "Album"
+            ? ["album", "track", "playlist"]
+            : type === "Playlist"
+              ? ["playlist", "track", "album"]
+              : ["track", "album", "playlist"];
+
+          for (const kind of preferredTypes) {
+            const re = new RegExp(`https?://open\\.spotify\\.com/${kind}/([a-zA-Z0-9]{10,})`, "i");
+            const m = html.match(re);
+            if (m && m[1]) {
+              return `https://open.spotify.com/${kind}/${m[1]}`;
+            }
+          }
         }
-        return { status: "found", url: normalizeAppleStorefront(lookupCache[key]) };
+      } catch (e) {}
+
+      // Fallback search URL so the user always has a direct Spotify search action
+      return searchPageUrl;
+    }
+
+    async function resolveCatalogs(type, title, artist, existingSpotifyUrl = "", forceRetry = false) {
+      const key = `${STOREFRONT}::${type}::${title}::${artist}`.toLowerCase();
+      if (!forceRetry && lookupCache[key]) {
+        const cached = lookupCache[key];
+        return {
+          appleUrl: cached.appleUrl || "",
+          spotifyUrl: existingSpotifyUrl || cached.spotifyUrl || "",
+          appleMiss: Boolean(cached.appleMiss),
+          spotifyMiss: Boolean(cached.spotifyMiss),
+          networkError: false
+        };
       }
 
       const entityMap = {
@@ -874,6 +1049,10 @@
         "Podcast": "podcast"
       };
       const entity = entityMap[type] || "";
+
+      let appleUrl = "";
+      let appleMiss = false;
+      let networkError = false;
 
       try {
         const fullTerm = [title, artist].filter(Boolean).join(" ");
@@ -891,20 +1070,51 @@
         }
 
         if (viewUrl) {
-          lookupCache[key] = viewUrl;
-          saveLookupCache();
-          return { status: "found", url: viewUrl };
+          appleUrl = viewUrl;
+          appleMiss = false;
         } else {
-          lookupCache[key] = "NOT_FOUND";
-          saveLookupCache();
-          return { status: "not_found", url: null };
+          appleMiss = true;
         }
       } catch (err) {
-        return { status: "error", url: null, error: err.message };
+        networkError = true;
       }
+
+      let spotifyUrl = existingSpotifyUrl || "";
+      let spotifyMiss = false;
+
+      // When not found on Apple Music (or if no Apple URL exists), search Spotify as fallback
+      if (!appleUrl && !spotifyUrl) {
+        const foundSp = await searchSpotifyFallback(type, title, artist);
+        if (foundSp && toSpotifyEmbedUrl(foundSp)) {
+          spotifyUrl = foundSp;
+        } else if (foundSp) {
+          spotifyUrl = foundSp;
+          spotifyMiss = true;
+        } else {
+          spotifyMiss = true;
+        }
+      }
+
+      if (!networkError) {
+        lookupCache[key] = {
+          appleUrl,
+          spotifyUrl: toSpotifyEmbedUrl(spotifyUrl) ? spotifyUrl : "",
+          appleMiss,
+          spotifyMiss
+        };
+        saveLookupCache();
+      }
+
+      return {
+        appleUrl,
+        spotifyUrl,
+        appleMiss,
+        spotifyMiss,
+        networkError
+      };
     }
 
-    // Lazy observer so widgets only mount as you scroll near them
+    // Lazy observer so widgets only mount when No Embeds is off and card is near viewport
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(entry => {
         if (!entry.isIntersecting) return;
@@ -914,56 +1124,106 @@
       });
     }, { rootMargin: "250px" });
 
+    function revealDownloadLaterButtonOnCard(card, row, hasSpotifyEmbed) {
+      if (!card || !row || !hasSpotifyEmbed) return;
+      const linkGroup = card.querySelector(".link-group");
+      if (!linkGroup || linkGroup.querySelector(".dl-later-btn")) return;
+
+      const dlBtn = document.createElement("button");
+      dlBtn.type = "button";
+      dlBtn.className = "btn-sm btn-dl dl-later-btn" + (isDownloadLater(row) ? " is-queued" : "");
+      dlBtn.textContent = isDownloadLater(row) ? "⬇ Queued" : "⬇ Download Later";
+      dlBtn.title = "Save to Download Later tab";
+      dlBtn.onclick = () => toggleDownloadLater(row);
+
+      const checkBtn = linkGroup.querySelector(".check-archive-btn");
+      if (checkBtn) {
+        linkGroup.insertBefore(dlBtn, checkBtn);
+      } else {
+        linkGroup.appendChild(dlBtn);
+      }
+    }
+
     async function mountWidget(slot, forceRetry) {
+      if (noEmbedMode) {
+        slot.innerHTML = "";
+        return;
+      }
+
       const type = slot.dataset.type;
       const title = slot.dataset.title;
       const artist = slot.dataset.artist;
+      const rowId = slot.dataset.rowId;
       let amUrl = slot.dataset.amUrl;
+      let spUrl = slot.dataset.spUrl;
+
+      const card = slot.closest(".card");
+      const rowObj = (tabData[activeTab] || []).find(r => r._id === rowId);
 
       if (!amUrl && type !== "Artist") {
-        slot.innerHTML = `<div class="embed-placeholder"><span>Checking Apple Music Romania catalog…</span></div>`;
-        const res = await resolveAppleMusic(type, title, artist, forceRetry);
+        slot.innerHTML = `<div class="embed-placeholder"><span>Checking Apple Music (RO) &amp; Spotify fallback…</span></div>`;
+        const resolved = await resolveCatalogs(type, title, artist, spUrl, forceRetry);
 
-        if (res.status === "found" && res.url) {
-          amUrl = res.url;
-          const card = slot.closest(".card");
-          const linkBtn = card ? card.querySelector(".am-direct-link") : null;
-          if (linkBtn) {
-            linkBtn.href = amUrl;
-            linkBtn.textContent = "Apple Music ↗";
+        if (resolved.appleUrl) {
+          amUrl = resolved.appleUrl;
+          const amBtn = card ? card.querySelector(".am-direct-link") : null;
+          if (amBtn) {
+            amBtn.href = amUrl;
+            amBtn.textContent = "Apple Music ↗";
           }
-        } else {
-          const msg = res.status === "error"
-            ? "Apple Music search temporarily unavailable"
-            : "No exact match found on Apple Music (RO)";
-          slot.innerHTML = `
-            <div class="embed-placeholder">
-              <span>${msg}</span>
-              <div class="placeholder-actions">
-                <button class="btn-sm retry-single-btn" type="button">↻ Retry</button>
-                <a class="btn btn-sm" href="${appleSearchUrl(title, artist)}" target="_blank" rel="noopener">Search Apple Music ↗</a>
-              </div>
-            </div>`;
-          const retryBtn = slot.querySelector(".retry-single-btn");
-          if (retryBtn) {
-            retryBtn.onclick = () => mountWidget(slot, true);
+        }
+        if (resolved.spotifyUrl) {
+          spUrl = resolved.spotifyUrl;
+          const spBtn = card ? card.querySelector(".sp-direct-link") : null;
+          if (spBtn) {
+            spBtn.href = spUrl;
+            spBtn.style.display = "inline-flex";
           }
-          return;
         }
       }
 
-      const embedUrl = toEmbedUrl(amUrl);
-      if (embedUrl) {
+      const appleEmbed = toAppleEmbedUrl(amUrl);
+      if (appleEmbed) {
         const height = type === "Song" ? 175 : 450;
-        slot.innerHTML = `<iframe allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write" frameborder="0" height="${height}" sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation" src="${embedUrl}"></iframe>`;
-      } else if (amUrl) {
+        slot.innerHTML = `<iframe allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write" frameborder="0" height="${height}" sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation" src="${appleEmbed}"></iframe>`;
+        return;
+      }
+
+      const spotifyEmbed = toSpotifyEmbedUrl(spUrl);
+      if (spotifyEmbed) {
+        const height = type === "Album" || type === "Playlist" ? 352 : 152;
+        if (card) {
+          const badgeRow = card.querySelector(".meta-row");
+          if (badgeRow && !badgeRow.querySelector(".badge-spotify")) {
+            const b = document.createElement("span");
+            b.className = "badge badge-spotify";
+            b.textContent = "Spotify Fallback";
+            badgeRow.appendChild(b);
+          }
+          revealDownloadLaterButtonOnCard(card, rowObj, true);
+        }
+        slot.innerHTML = `<iframe allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" frameborder="0" height="${height}" loading="lazy" src="${spotifyEmbed}"></iframe>`;
+        return;
+      }
+
+      if (amUrl && !appleEmbed) {
         slot.remove();
-      } else {
-        slot.innerHTML = `
-          <div class="embed-placeholder">
-            <span>No Apple Music link available</span>
-            <a class="btn btn-sm" href="${appleSearchUrl(title, artist)}" target="_blank" rel="noopener">Search Apple Music ↗</a>
-          </div>`;
+        return;
+      }
+
+      const spHref = spUrl || spotifySearchUrl(title, artist);
+      slot.innerHTML = `
+        <div class="embed-placeholder">
+          <span>Not found on Apple Music (RO) or direct Spotify embed</span>
+          <div class="placeholder-actions">
+            <button class="btn-sm retry-single-btn" type="button">↻ Retry</button>
+            <a class="btn btn-sm btn-spotify" href="${spHref}" target="_blank" rel="noopener">Search Spotify ↗</a>
+            <a class="btn btn-sm btn-apple" href="${appleSearchUrl(title, artist)}" target="_blank" rel="noopener">Search Apple Music ↗</a>
+          </div>
+        </div>`;
+      const retryBtn = slot.querySelector(".retry-single-btn");
+      if (retryBtn) {
+        retryBtn.onclick = () => mountWidget(slot, true);
       }
     }
 
@@ -974,14 +1234,24 @@
       if (activeTab === "Archive") {
         const archived = getAllArchivedRows();
         const counts = new Map();
-        archived.forEach(item => {
-          counts.set(item._tab, (counts.get(item._tab) || 0) + 1);
-        });
+        archived.forEach(item => counts.set(item._tab, (counts.get(item._tab) || 0) + 1));
         filterEl.innerHTML = `<option value="ALL">All Sections (${archived.length})</option>` +
           CONTENT_TABS.filter(t => counts.has(t))
             .map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)} (${counts.get(t)})</option>`)
             .join("");
         if (CONTENT_TABS.includes(current)) filterEl.value = current;
+        return;
+      }
+
+      if (activeTab === "Download Later") {
+        const dlRows = getDownloadLaterRows();
+        const counts = new Map();
+        dlRows.forEach(item => counts.set(item._cat.label, (counts.get(item._cat.label) || 0) + 1));
+        filterEl.innerHTML = `<option value="ALL">All Sections (${dlRows.length})</option>` +
+          Array.from(counts.keys())
+            .map(lbl => `<option value="${escapeHtml(lbl)}">${escapeHtml(getSectionHeading(lbl))} (${counts.get(lbl)})</option>`)
+            .join("");
+        if (counts.has(current)) filterEl.value = current;
         return;
       }
 
@@ -1035,6 +1305,101 @@
       section.appendChild(header);
       section.appendChild(contentEl);
       return section;
+    }
+
+    function renderDownloadLaterView(q, typeVal) {
+      const listEl = document.getElementById("list");
+      const statsEl = document.getElementById("stats");
+      const dlRows = getDownloadLaterRows();
+
+      const filtered = dlRows.filter(row => {
+        if (typeVal !== "ALL" && row._cat.label !== typeVal) return false;
+        if (q) {
+          const hay = Object.entries(row)
+            .filter(([k]) => !k.startsWith("_"))
+            .map(([, v]) => v)
+            .join(" ")
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      statsEl.textContent = `Showing ${filtered.length} of ${dlRows.length} songs saved for Download Later`;
+      listEl.innerHTML = "";
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="empty-state">No songs in Download Later yet. Songs with a Spotify embed show a <strong>⬇ Download Later</strong> button next to Archive.</div>`;
+        return;
+      }
+
+      const sectionMap = new Map();
+      filtered.forEach(row => {
+        const lbl = row._cat.label;
+        if (!sectionMap.has(lbl)) sectionMap.set(lbl, []);
+        sectionMap.get(lbl).push(row);
+      });
+
+      sectionMap.forEach((groupRows, catLabel) => {
+        const rowsBox = document.createElement("div");
+        rowsBox.className = "archive-list section-list";
+
+        groupRows.forEach(row => {
+          const title = row["Title"] || "(Untitled)";
+          const artist = row["Artist"] || "";
+          const { spotifyUrl } = resolveRowLinks(row, false);
+          const spHref = spotifyUrl || spotifySearchUrl(title, artist);
+
+          const rowEl = document.createElement("div");
+          rowEl.className = "archive-row";
+
+          const textDiv = document.createElement("div");
+          textDiv.className = "archive-text";
+          textDiv.innerHTML = `
+            <span class="archive-tag">${escapeHtml(catLabel)}</span>
+            <span class="archive-title">${escapeHtml(title)}</span>
+            ${artist ? `<span class="archive-sub">— ${escapeHtml(artist)}</span>` : ""}
+          `;
+
+          const actionsDiv = document.createElement("div");
+          actionsDiv.className = "row-actions";
+
+          const spLink = document.createElement("a");
+          spLink.className = "btn btn-sm btn-spotify";
+          spLink.href = spHref;
+          spLink.target = "_blank";
+          spLink.rel = "noopener";
+          spLink.textContent = "Spotify ↗";
+
+          const archiveBtn = document.createElement("button");
+          archiveBtn.type = "button";
+          archiveBtn.className = "btn-sm btn-check";
+          archiveBtn.textContent = "✓ Added";
+          archiveBtn.onclick = () => {
+            downloadLaterSet.delete(row._id);
+            saveDownloadLater();
+            setRowArchived(row, true);
+          };
+
+          const removeBtn = document.createElement("button");
+          removeBtn.type = "button";
+          removeBtn.className = "btn-sm";
+          removeBtn.textContent = "Remove";
+          removeBtn.onclick = () => toggleDownloadLater(row);
+
+          actionsDiv.appendChild(spLink);
+          actionsDiv.appendChild(archiveBtn);
+          actionsDiv.appendChild(removeBtn);
+
+          rowEl.appendChild(textDiv);
+          rowEl.appendChild(actionsDiv);
+          rowsBox.appendChild(rowEl);
+        });
+
+        listEl.appendChild(
+          buildSectionContainer(`DL::${catLabel}`, getSectionHeading(catLabel), groupRows.length, rowsBox)
+        );
+      });
     }
 
     function renderArchiveView(q, typeVal) {
@@ -1119,6 +1484,10 @@
         renderArchiveView(q, typeVal);
         return;
       }
+      if (activeTab === "Download Later") {
+        renderDownloadLaterView(q, typeVal);
+        return;
+      }
 
       const listEl = document.getElementById("list");
       const statsEl = document.getElementById("stats");
@@ -1140,7 +1509,8 @@
       });
 
       const archiveNote = archivedInTabCount > 0 ? ` (${archivedInTabCount} in Archive)` : "";
-      statsEl.textContent = `Showing ${filtered.length} of ${activeItems.length} active items in ${activeTab}${archiveNote}`;
+      const embedNote = (activeTab === "Music" && noEmbedMode) ? " • No Embeds active" : "";
+      statsEl.textContent = `Showing ${filtered.length} of ${activeItems.length} active items in ${activeTab}${archiveNote}${embedNote}`;
       listEl.innerHTML = "";
 
       if (filtered.length === 0) {
@@ -1148,7 +1518,6 @@
         return;
       }
 
-      // Group filtered items into ordered sections by category
       const sectionMap = new Map();
       filtered.forEach(row => {
         const lbl = row._cat.label;
@@ -1178,7 +1547,12 @@
           const type = cat.label;
           const title = row["Title"] || "(Untitled)";
           const isBypassed = bypassedCsvLinks.has(row._id);
-          const { appleUrl, externalUrl, warnings } = resolveRowLinks(row, isBypassed);
+          const { appleUrl, externalUrl, spotifyUrl, warnings } = resolveRowLinks(row, isBypassed);
+
+          const cacheKey = `${STOREFRONT}::${type}::${title}::${row["Artist"] || ""}`.toLowerCase();
+          const cached = lookupCache[cacheKey] || {};
+          const effectiveSpotifyUrl = spotifyUrl || cached.spotifyUrl || "";
+          const hasSpotifyEmbed = Boolean(toSpotifyEmbedUrl(effectiveSpotifyUrl));
 
           const subtitle = activeTab === "Music"
             ? (row["Artist"] || "")
@@ -1192,23 +1566,37 @@
           if (cat.isNew && !cat.isMissing) {
             badgesHtml += `<span class="badge badge-new-cat" title="Dynamic category created from CSV">New Category</span>`;
           }
+          if (hasSpotifyEmbed) {
+            badgesHtml += `<span class="badge badge-spotify">Spotify Fallback</span>`;
+          }
           warnings.forEach(w => {
             badgesHtml += `<span class="badge badge-warn" title="${escapeHtml(w)}">⚠ ${escapeHtml(w)}</span>`;
           });
 
-          let linksHtml = `<button class="btn-sm btn-check check-archive-btn" type="button" title="Check and move to text-only Archive">${escapeHtml(getCheckButtonLabel(activeTab))}</button>`;
-
+          let linksHtml = "";
           if (activeTab === "Music") {
             const href = appleUrl || appleSearchUrl(title, row["Artist"] || "");
             const label = appleUrl ? "Apple Music ↗" : "Find on Apple Music ↗";
             linksHtml += `<a class="btn btn-apple am-direct-link" href="${href}" target="_blank" rel="noopener">${label}</a>`;
+
+            const spHref = effectiveSpotifyUrl || spotifySearchUrl(title, row["Artist"] || "");
+            const spDisplay = (effectiveSpotifyUrl || cached.appleMiss) ? "inline-flex" : "none";
+            linksHtml += `<a class="btn btn-spotify sp-direct-link" href="${spHref}" target="_blank" rel="noopener" style="display:${spDisplay};">Spotify ↗</a>`;
+
             if (appleUrl) {
-              linksHtml += `<button class="btn-sm wrong-link-btn" type="button" title="Ignore CSV link and search Apple Music instead">Wrong link?</button>`;
+              linksHtml += `<button class="btn-sm wrong-link-btn" type="button" title="Ignore CSV link and search Apple Music / Spotify instead">Wrong link?</button>`;
             }
           }
-          if (externalUrl) {
+          if (externalUrl && !isSpotifyUrl(externalUrl)) {
             linksHtml += `<a class="btn" href="${externalUrl}" target="_blank" rel="noopener">External Link ↗</a>`;
           }
+
+          if (activeTab === "Music" && type === "Song" && hasSpotifyEmbed) {
+            const queued = isDownloadLater(row);
+            linksHtml += `<button class="btn-sm btn-dl dl-later-btn ${queued ? "is-queued" : ""}" type="button" title="Save to Download Later tab">${queued ? "⬇ Queued" : "⬇ Download Later"}</button>`;
+          }
+
+          linksHtml += `<button class="btn-sm btn-check check-archive-btn" type="button" title="Check and move to text-only Archive">${escapeHtml(getCheckButtonLabel(activeTab))}</button>`;
 
           card.innerHTML = `
             <div class="card-header">
@@ -1227,6 +1615,11 @@
             checkBtn.onclick = () => setRowArchived(row, true);
           }
 
+          const dlBtn = card.querySelector(".dl-later-btn");
+          if (dlBtn) {
+            dlBtn.onclick = () => toggleDownloadLater(row);
+          }
+
           const wrongBtn = card.querySelector(".wrong-link-btn");
           if (wrongBtn) {
             wrongBtn.onclick = () => {
@@ -1235,13 +1628,15 @@
             };
           }
 
-          if (activeTab === "Music" && (type !== "Artist" || appleUrl)) {
+          if (activeTab === "Music" && !noEmbedMode && (type !== "Artist" || appleUrl || hasSpotifyEmbed)) {
             const slot = document.createElement("div");
             slot.className = "embed-slot";
             slot.dataset.type = type;
             slot.dataset.title = title;
             slot.dataset.artist = row["Artist"] || "";
+            slot.dataset.rowId = row._id;
             slot.dataset.amUrl = appleUrl;
+            slot.dataset.spUrl = effectiveSpotifyUrl;
             card.appendChild(slot);
             observer.observe(slot);
           }
@@ -1276,23 +1671,26 @@
       updateRetryButtonVisibility();
 
       try {
-        if (activeTab === "Archive") {
+        if (activeTab === "Archive" || activeTab === "Download Later") {
           const results = await Promise.all(CONTENT_TABS.map(t => fetchSheetTab(t)));
           CONTENT_TABS.forEach((t, i) => { tabData[t] = results[i]; });
           updateArchiveTabBadge();
+          updateDownloadLaterTabBadge();
           updateTypeFilterOptions();
           renderList();
         } else {
-          // Load active tab immediately for snappy display
           tabData[activeTab] = await fetchSheetTab(activeTab);
           updateArchiveTabBadge();
+          updateDownloadLaterTabBadge();
           updateTypeFilterOptions();
           renderList();
 
-          // Quietly sync remaining tabs in the background so Archive count is always up to date
           const otherTabs = CONTENT_TABS.filter(t => t !== activeTab);
           Promise.all(otherTabs.map(t => fetchSheetTab(t).then(rows => { tabData[t] = rows; })))
-            .then(() => updateArchiveTabBadge())
+            .then(() => {
+              updateArchiveTabBadge();
+              updateDownloadLaterTabBadge();
+            })
             .catch(() => {});
         }
       } catch (err) {
@@ -1316,14 +1714,18 @@
       document.getElementById("typeFilter").value = "ALL";
       updateRetryButtonVisibility();
 
-      if (activeTab === "Archive" && CONTENT_TABS.some(t => tabData[t].length === 0)) {
+      if ((activeTab === "Archive" || activeTab === "Download Later") && CONTENT_TABS.some(t => tabData[t].length === 0)) {
         loadAllTabs(true);
-      } else if (activeTab !== "Archive" && tabData[activeTab].length === 0) {
+      } else if (CONTENT_TABS.includes(activeTab) && tabData[activeTab].length === 0) {
         loadAllTabs(true);
       } else {
         updateTypeFilterOptions();
         renderList();
       }
+    });
+
+    document.getElementById("noEmbedBtn").addEventListener("click", () => {
+      setNoEmbedMode(!noEmbedMode);
     });
 
     document.getElementById("searchInput").addEventListener("input", renderList);
@@ -1332,13 +1734,15 @@
 
     document.getElementById("retryFailedBtn").addEventListener("click", () => {
       Object.keys(lookupCache).forEach(k => {
-        if (lookupCache[k] === "NOT_FOUND") delete lookupCache[k];
+        const v = lookupCache[k];
+        if (!v || v.appleMiss || v.spotifyMiss) {
+          delete lookupCache[k];
+        }
       });
       saveLookupCache();
       renderList();
     });
 
-    // PWA install prompt
     let deferredPrompt;
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
@@ -1357,6 +1761,8 @@
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
 
+    syncNoEmbedButton();
+    updateDownloadLaterTabBadge();
     loadAllTabs(true);
   </script>
 </body>
